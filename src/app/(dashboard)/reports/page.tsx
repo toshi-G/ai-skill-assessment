@@ -20,19 +20,31 @@ export default async function ReportsPage() {
     return null;
   }
 
-  const assessments = await prisma.assessment.findMany({
-    where: { userId: user.id, status: "completed" },
-    orderBy: { createdAt: "asc" },
-    select: {
-      id: true,
-      totalScore: true,
-      skillLevel: true,
-      completedAt: true,
-      createdAt: true,
-    },
-  });
+  let assessments: Array<{
+    id: string;
+    totalScore: number | null;
+    skillLevel: string | null;
+    completedAt: Date | null;
+    createdAt: Date;
+  }> = [];
 
-  const chartData = assessments.map((a: typeof assessments[number]) => ({
+  try {
+    assessments = await prisma.assessment.findMany({
+      where: { userId: user.id, status: "completed" },
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        totalScore: true,
+        skillLevel: true,
+        completedAt: true,
+        createdAt: true,
+      },
+    });
+  } catch (error) {
+    console.error("Failed to fetch assessments:", error);
+  }
+
+  const chartData = assessments.map((a) => ({
     date: new Date(a.completedAt ?? a.createdAt).toLocaleDateString("ja-JP", {
       month: "short",
       day: "numeric",

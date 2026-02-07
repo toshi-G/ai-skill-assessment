@@ -60,14 +60,17 @@ export default async function DashboardPage() {
   } = await supabase.auth.getUser();
 
   // 最新5件の履歴を取得
-  const recentAssessments: Array<{
+  let recentAssessments: Array<{
     id: string;
     totalScore: number | null;
     skillLevel: string | null;
     completedAt: Date | null;
     createdAt: Date;
-  }> = user
-    ? await prisma.assessment.findMany({
+  }> = [];
+
+  if (user) {
+    try {
+      recentAssessments = await prisma.assessment.findMany({
         where: { userId: user.id, status: "completed" },
         orderBy: { createdAt: "desc" },
         take: 5,
@@ -78,8 +81,11 @@ export default async function DashboardPage() {
           completedAt: true,
           createdAt: true,
         },
-      })
-    : [];
+      });
+    } catch (error) {
+      console.error("Failed to fetch assessments:", error);
+    }
+  }
 
   return (
     <div className="space-y-8">

@@ -89,68 +89,98 @@ export async function POST(request: NextRequest) {
     );
     const skillLevel = calculateSkillLevel(totalScore);
 
-    // Prismaトランザクションで一括保存
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const assessment = await prisma.$transaction(async (tx: any) => {
-      const newAssessment = await tx.assessment.create({
-        data: {
-          userId: user.id,
-          status: "completed",
-          totalScore,
-          skillLevel,
-          completedAt: new Date(),
-        },
-      });
+    // 結果データを構築（DB保存成否に関わらず使用）
+    const resultData = {
+      totalScore,
+      skillLevel,
+      completedAt: new Date().toISOString(),
+      reviews: reviews.map((review, index) => ({
+        questionIndex: index,
+        questionTitle: review.questionTitle,
+        category: review.category,
+        userAnswer: answers[index.toString()],
+        score: review.score,
+        feedback: review.feedback,
+        strengths: review.strengths,
+        improvements: review.improvements,
+      })),
+    };
 
-      for (let i = 0; i < SEED_QUESTIONS.length; i++) {
-        const question = SEED_QUESTIONS[i];
-        const review = reviews[i];
-        const userAnswer = answers[i.toString()];
+    // Prismaトランザクションで一括保存を試みる
+    let assessmentId: string;
+    let persisted = true;
 
-        // Questionをupsert（存在しなければ作成）
-        const dbQuestion = await tx.question.upsert({
-          where: {
-            category_orderIndex: {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const assessment = await prisma.$transaction(async (tx: any) => {
+        const newAssessment = await tx.assessment.create({
+          data: {
+            userId: user.id,
+            status: "completed",
+            totalScore,
+            skillLevel,
+            completedAt: new Date(),
+          },
+        });
+
+        for (let i = 0; i < SEED_QUESTIONS.length; i++) {
+          const question = SEED_QUESTIONS[i];
+          const review = reviews[i];
+          const userAnswer = answers[i.toString()];
+
+          const dbQuestion = await tx.question.upsert({
+            where: {
+              category_orderIndex: {
+                category: question.category,
+                orderIndex: question.orderIndex,
+              },
+            },
+            create: {
+              title: question.title,
+              description: question.description,
               category: question.category,
+              difficulty: question.difficulty,
               orderIndex: question.orderIndex,
             },
-          },
-          create: {
-            title: question.title,
-            description: question.description,
-            category: question.category,
-            difficulty: question.difficulty,
-            orderIndex: question.orderIndex,
-          },
-          update: {},
-        });
+            update: {},
+          });
 
-        const answer = await tx.answer.create({
-          data: {
-            assessmentId: newAssessment.id,
-            questionId: dbQuestion.id,
-            userAnswer,
-          },
-        });
+          const answer = await tx.answer.create({
+            data: {
+              assessmentId: newAssessment.id,
+              questionId: dbQuestion.id,
+              userAnswer,
+            },
+          });
 
-        await tx.review.create({
-          data: {
-            answerId: answer.id,
-            aiModel: "gemini-2.0-flash",
-            score: review.score,
-            feedback: review.feedback,
-            strengths: review.strengths,
-            improvements: review.improvements,
-            rawResponse: review as unknown as Record<string, unknown>,
-          },
-        });
-      }
+          await tx.review.create({
+            data: {
+              answerId: answer.id,
+              aiModel: "gemini-2.0-flash",
+              score: review.score,
+              feedback: review.feedback,
+              strengths: review.strengths,
+              improvements: review.improvements,
+              rawResponse: review as unknown as Record<string, unknown>,
+            },
+          });
+        }
 
-      return newAssessment;
-    });
+        return newAssessment;
+      });
+
+      assessmentId = assessment.id;
+    } catch (dbError) {
+      console.error("DB save failed, returning results without persistence:", dbError);
+      assessmentId = crypto.randomUUID();
+      persisted = false;
+    }
 
     return NextResponse.json({
-      assessmentId: assessment.id,
+      assessmentId,
+      persisted,
+      // DB保存できなかった場合、結果データをインラインで返す
+      ...(!persisted && { result: { assessmentId, ...resultData } }),
     });
   } catch (error) {
     console.error("Assessment creation error:", error);
@@ -198,8 +228,7 @@ export async function GET() {
   } catch (error) {
     console.error("Assessment list error:", error);
     return NextResponse.json(
-      { error: "履歴の取得に失敗しました" },
-      { status: 500 }
+      { assessments: [] },
     );
   }
 }

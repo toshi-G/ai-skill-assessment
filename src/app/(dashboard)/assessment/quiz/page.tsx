@@ -78,6 +78,14 @@ export default function AssessmentQuizPage() {
 
       const data = await response.json();
 
+      // DB保存できなかった場合、結果をsessionStorageに退避
+      if (!data.persisted && data.result) {
+        sessionStorage.setItem(
+          `assessment_result_${data.assessmentId}`,
+          JSON.stringify(data.result)
+        );
+      }
+
       // 結果ページへ遷移
       router.push(`/assessment/result/${data.assessmentId}`);
     } catch (error) {

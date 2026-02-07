@@ -25,18 +25,32 @@ export default function AssessmentResultPage() {
 
   useEffect(() => {
     const fetchResult = async () => {
+      // まずAPI経由でDB取得を試みる
       try {
         const response = await fetch(`/api/assessments/${params.id}`);
-        if (!response.ok) {
+        if (response.ok) {
           const data = await response.json();
-          throw new Error(data.error || "結果の取得に失敗しました");
+          setResult(data);
+          return;
         }
-        const data = await response.json();
-        setResult(data);
       } catch (err) {
-        console.error("Failed to fetch assessment result:", err);
-        setError(err instanceof Error ? err.message : "結果の取得に失敗しました");
+        console.error("API fetch failed, trying sessionStorage:", err);
       }
+
+      // フォールバック: sessionStorageから取得
+      try {
+        const stored = sessionStorage.getItem(
+          `assessment_result_${params.id}`
+        );
+        if (stored) {
+          setResult(JSON.parse(stored));
+          return;
+        }
+      } catch (err) {
+        console.error("sessionStorage fallback failed:", err);
+      }
+
+      setError("結果の取得に失敗しました。ダッシュボードからやり直してください。");
     };
 
     if (params.id) {

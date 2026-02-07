@@ -31,18 +31,22 @@ export async function GET(request: NextRequest) {
 
     const { data: { user } } = await supabase.auth.getUser();
     if (user) {
-      await prisma.profile.upsert({
-        where: { id: user.id },
-        create: {
-          id: user.id,
-          email: user.email ?? "",
-          displayName: user.user_metadata?.full_name ?? null,
-          avatarUrl: user.user_metadata?.avatar_url ?? null,
-        },
-        update: {
-          email: user.email ?? "",
-        },
-      });
+      try {
+        await prisma.profile.upsert({
+          where: { id: user.id },
+          create: {
+            id: user.id,
+            email: user.email ?? "",
+            displayName: user.user_metadata?.full_name ?? null,
+            avatarUrl: user.user_metadata?.avatar_url ?? null,
+          },
+          update: {
+            email: user.email ?? "",
+          },
+        });
+      } catch (error) {
+        console.error("Failed to upsert profile:", error);
+      }
     }
   }
 
