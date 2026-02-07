@@ -1,36 +1,134 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AI Skill Check
 
-## Getting Started
+AIに関するスキルレベルを3分で可視化するWebアプリケーション。
 
-First, run the development server:
+5つの質問に自由記述で回答すると、Gemini AIが多角的に評価し、スコア・強み・改善点をパーソナライズされたフィードバックとして返します。
+
+## 主な機能
+
+- **AIスキル診断** — プロンプトエンジニアリング、AI基礎知識、アーキテクチャ、倫理、戦略の5カテゴリで評価
+- **AIレビュー** — Gemini APIによる回答の多角的分析（正確性・深さ・実用性・明瞭性）
+- **スコア可視化** — レーダーチャートによるカテゴリ別スコア表示
+- **パーソナライズドフィードバック** — 強み・改善点の具体的な提示
+- **モバイル対応** — モバイルファーストのレスポンシブデザイン
+
+## 技術スタック
+
+| カテゴリ | 技術 |
+|---|---|
+| フレームワーク | Next.js 16 (App Router) |
+| 言語 | TypeScript |
+| スタイリング | Tailwind CSS v4 + shadcn/ui |
+| 認証 | Supabase Auth (Email / Google OAuth) |
+| データベース | Supabase (PostgreSQL) + Prisma |
+| AI | Gemini API (Google Generative AI SDK) |
+| チャート | Recharts |
+| アニメーション | Framer Motion |
+| デプロイ | Vercel |
+
+## セットアップ
+
+### 前提条件
+
+- Node.js 20+
+- [Supabase](https://supabase.com/) アカウント
+- [Google AI Studio](https://aistudio.google.com/) API キー
+
+### 1. リポジトリのクローンと依存関係のインストール
+
+```bash
+cd ai-skill-assessment
+npm install
+```
+
+### 2. 環境変数の設定
+
+```bash
+cp .env.example .env.local
+```
+
+`.env.local` を編集して各値を設定:
+
+```env
+# Supabase (プロジェクト設定 > API から取得)
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+
+# Database (Supabase > Settings > Database から取得)
+DATABASE_URL=postgresql://postgres:password@db.your-project.supabase.co:5432/postgres
+
+# Google Gemini
+GEMINI_API_KEY=your-gemini-api-key
+```
+
+### 3. Supabase の設定
+
+1. [Supabase](https://supabase.com/) で新規プロジェクトを作成
+2. **Authentication > Providers** で Email と Google を有効化
+3. Google OAuth を使う場合は [Google Cloud Console](https://console.cloud.google.com/) でOAuthクライアントIDを取得し、Supabase に設定
+
+### 4. データベースのセットアップ
+
+```bash
+npx prisma generate
+npx prisma db push
+```
+
+### 5. 開発サーバーの起動
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+http://localhost:3000 で開きます。
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## プロジェクト構成
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```
+src/
+├── app/
+│   ├── page.tsx                         # ランディングページ
+│   ├── (auth)/
+│   │   ├── login/page.tsx               # ログイン
+│   │   └── signup/page.tsx              # サインアップ
+│   ├── auth/callback/route.ts           # OAuth コールバック
+│   ├── (dashboard)/
+│   │   ├── dashboard/page.tsx           # ダッシュボード
+│   │   └── assessment/
+│   │       ├── start/page.tsx           # 診断開始
+│   │       ├── quiz/page.tsx            # 質問回答
+│   │       └── result/[id]/page.tsx     # 結果表示
+│   └── api/assessments/route.ts         # AI評価 API
+├── components/
+│   ├── layout/                          # Header, Footer, BottomNav
+│   ├── assessment/                      # ScoreCircle, SkillBadge, ReviewCard
+│   └── ui/                              # shadcn/ui コンポーネント
+├── lib/
+│   ├── ai/evaluate.ts                   # Gemini API 連携
+│   ├── supabase/                        # Supabase クライアント
+│   ├── questions.ts                     # 質問データ・定数
+│   └── env.ts                           # 環境変数バリデーション
+└── middleware.ts                         # 認証ミドルウェア
+```
 
-## Learn More
+## 利用フロー
 
-To learn more about Next.js, take a look at the following resources:
+```
+ランディングページ → サインアップ/ログイン → ダッシュボード
+  → 「診断を開始する」 → 5つの質問に回答 → AI評価
+  → スコア・レーダーチャート・フィードバック表示
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## スクリプト
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| コマンド | 説明 |
+|---|---|
+| `npm run dev` | 開発サーバー起動 |
+| `npm run build` | プロダクションビルド |
+| `npm run start` | プロダクションサーバー起動 |
+| `npm run lint` | ESLint 実行 |
 
-## Deploy on Vercel
+## ライセンス
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+MIT
