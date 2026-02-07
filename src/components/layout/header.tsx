@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Brain } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { UserMenu } from "@/components/layout/user-menu";
 
 interface HeaderProps {
   user: { email: string } | null;
@@ -17,9 +18,12 @@ export function Header({ user }: HeaderProps) {
 
         <nav className="flex items-center gap-4">
           {user ? (
-            <Link href="/dashboard">
-              <Button variant="ghost">ダッシュボード</Button>
-            </Link>
+            <>
+              <Link href="/dashboard">
+                <Button variant="ghost">ダッシュボード</Button>
+              </Link>
+              <UserMenu user={user} />
+            </>
           ) : (
             <Link href="/login">
               <Button className="bg-indigo-600 hover:bg-indigo-700">

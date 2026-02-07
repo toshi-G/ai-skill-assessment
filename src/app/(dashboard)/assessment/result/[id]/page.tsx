@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ScoreCircle } from "@/components/assessment/score-circle";
 import { SkillBadge } from "@/components/assessment/skill-badge";
 import { ReviewCard } from "@/components/assessment/review-card";
 import { SKILL_LEVEL_LABELS, CATEGORY_LABELS } from "@/lib/questions";
+import type { AssessmentResult } from "@/types/assessment";
 import {
   RadarChart,
   PolarGrid,
@@ -15,49 +16,40 @@ import {
   ResponsiveContainer,
 } from "recharts";
 
-interface AssessmentResult {
-  assessmentId: string;
-  totalScore: number;
-  skillLevel: string;
-  reviews: Array<{
-    questionTitle: string;
-    category: string;
-    userAnswer: string;
-    score: number;
-    feedback: string;
-    strengths: string[];
-    improvements: string[];
-  }>;
-}
-
 export default function AssessmentResultPage() {
   const router = useRouter();
+  const params = useParams();
   const [result, setResult] = useState<AssessmentResult | null>(null);
   const [animatedScore, setAnimatedScore] = useState(0);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    // Load result from sessionStorage
-    const storedResult = sessionStorage.getItem("assessment_result");
-    if (!storedResult) {
-      router.push("/dashboard");
-      return;
-    }
+    const fetchResult = async () => {
+      try {
+        const response = await fetch(`/api/assessments/${params.id}`);
+        if (!response.ok) {
+          const data = await response.json();
+          throw new Error(data.error || "結果の取得に失敗しました");
+        }
+        const data = await response.json();
+        setResult(data);
+      } catch (err) {
+        console.error("Failed to fetch assessment result:", err);
+        setError(err instanceof Error ? err.message : "結果の取得に失敗しました");
+      }
+    };
 
-    try {
-      const parsedResult = JSON.parse(storedResult) as AssessmentResult;
-      setResult(parsedResult);
-    } catch (error) {
-      console.error("Failed to parse assessment result:", error);
-      router.push("/dashboard");
+    if (params.id) {
+      fetchResult();
     }
-  }, [router]);
+  }, [params.id]);
 
   // Score count-up animation
   useEffect(() => {
     if (!result) return;
 
     const targetScore = result.totalScore;
-    const duration = 1000; // 1 second
+    const duration = 1000;
     const startTime = Date.now();
 
     const animate = () => {
@@ -75,9 +67,22 @@ export default function AssessmentResultPage() {
     requestAnimationFrame(animate);
   }, [result]);
 
+  if (error) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="text-center space-y-4">
+          <p className="text-destructive">{error}</p>
+          <Button onClick={() => router.push("/dashboard")}>
+            ダッシュボードに戻る
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   if (!result) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
+      <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
           <p className="text-muted-foreground">読み込み中...</p>
@@ -87,17 +92,21 @@ export default function AssessmentResultPage() {
   }
 
   // Calculate category scores for radar chart
-  const categoryScores = result.reviews.reduce((acc, review) => {
-    if (!acc[review.category]) {
-      acc[review.category] = { total: 0, count: 0 };
-    }
-    acc[review.category].total += review.score;
-    acc[review.category].count += 1;
-    return acc;
-  }, {} as Record<string, { total: number; count: number }>);
+  const categoryScores = result.reviews.reduce(
+    (acc, review) => {
+      if (!acc[review.category]) {
+        acc[review.category] = { total: 0, count: 0 };
+      }
+      acc[review.category].total += review.score;
+      acc[review.category].count += 1;
+      return acc;
+    },
+    {} as Record<string, { total: number; count: number }>
+  );
 
   const radarData = Object.entries(categoryScores).map(([category, data]) => ({
-    category: CATEGORY_LABELS[category as keyof typeof CATEGORY_LABELS] || category,
+    category:
+      CATEGORY_LABELS[category as keyof typeof CATEGORY_LABELS] || category,
     score: Math.round(data.total / data.count),
   }));
 
@@ -130,11 +139,19 @@ export default function AssessmentResultPage() {
           <ScoreCircle score={animatedScore} size={240} strokeWidth={16} />
           <div className="text-center space-y-3">
             <div>
-              <p className="text-sm text-muted-foreground mb-2">スキルレベル</p>
+              <p className="text-sm text-muted-foreground mb-2">
+                スキルレベル
+              </p>
               <SkillBadge level={result.skillLevel} />
             </div>
-            <h2 className={`text-3xl font-bold ${getLevelColor(result.skillLevel)}`}>
-              {SKILL_LEVEL_LABELS[result.skillLevel as keyof typeof SKILL_LEVEL_LABELS]}
+            <h2
+              className={`text-3xl font-bold ${getLevelColor(result.skillLevel)}`}
+            >
+              {
+                SKILL_LEVEL_LABELS[
+                  result.skillLevel as keyof typeof SKILL_LEVEL_LABELS
+                ]
+              }
             </h2>
           </div>
         </div>
@@ -142,7 +159,9 @@ export default function AssessmentResultPage() {
 
       {/* Radar Chart Section */}
       <div className="bg-white rounded-2xl border p-8 mb-12">
-        <h2 className="text-2xl font-bold mb-6 text-center">カテゴリ別スコア</h2>
+        <h2 className="text-2xl font-bold mb-6 text-center">
+          カテゴリ別スコア
+        </h2>
         <ResponsiveContainer width="100%" height={300}>
           <RadarChart data={radarData}>
             <PolarGrid />

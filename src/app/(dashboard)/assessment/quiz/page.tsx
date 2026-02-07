@@ -78,9 +78,6 @@ export default function AssessmentQuizPage() {
 
       const data = await response.json();
 
-      // 結果をsessionStorageに保存
-      sessionStorage.setItem(`assessment_${data.assessmentId}`, data.results);
-
       // 結果ページへ遷移
       router.push(`/assessment/result/${data.assessmentId}`);
     } catch (error) {

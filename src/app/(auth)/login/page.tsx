@@ -94,6 +94,14 @@ export default function LoginPage() {
                 required
               />
             </div>
+            <div className="text-right">
+              <Link
+                href="/forgot-password"
+                className="text-sm text-indigo-600 hover:underline"
+              >
+                パスワードをお忘れの方は
+              </Link>
+            </div>
             <Button
               type="submit"
               className="w-full bg-indigo-600 hover:bg-indigo-700"

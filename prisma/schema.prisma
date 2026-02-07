@@ -5,7 +5,6 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 model Profile {
@@ -34,6 +33,7 @@ model Question {
 
   answers Answer[]
 
+  @@unique([category, orderIndex])
   @@map("questions")
 }
 

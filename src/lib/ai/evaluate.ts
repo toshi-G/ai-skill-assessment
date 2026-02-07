@@ -1,13 +1,20 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { z } from "zod";
+import { env } from "@/lib/env";
+import { SKILL_LEVEL_LABELS } from "@/lib/questions";
+import type { EvaluationResult } from "@/types/assessment";
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
+export type { EvaluationResult };
+export { SKILL_LEVEL_LABELS };
 
-export interface EvaluationResult {
-  score: number;
-  feedback: string;
-  strengths: string[];
-  improvements: string[];
-}
+const genAI = new GoogleGenerativeAI(env.GEMINI_API_KEY);
+
+const EvaluationResultSchema = z.object({
+  score: z.number().int().min(0).max(100),
+  feedback: z.string().min(1),
+  strengths: z.array(z.string()),
+  improvements: z.array(z.string()),
+});
 
 const SYSTEM_INSTRUCTION = `あなたはAIスキルを評価する専門家です。ユーザーの回答を以下の基準で評価してください。
 
@@ -25,6 +32,14 @@ const SYSTEM_INSTRUCTION = `あなたはAIスキルを評価する専門家で�
   "improvements": ["改善点1", "改善点2"]
 }`;
 
+const MAX_RETRIES = 3;
+const RETRY_BASE_DELAY = 1000;
+const TIMEOUT_MS = 30000;
+
+async function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function evaluateAnswer(
   question: string,
   userAnswer: string
@@ -38,12 +53,50 @@ export async function evaluateAnswer(
     },
   });
 
-  const result = await model.generateContent(
-    `質問: ${question}\n\nユーザーの回答: ${userAnswer}`
-  );
+  let lastError: Error | null = null;
 
-  const text = result.response.text();
-  return JSON.parse(text) as EvaluationResult;
+  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+      const result = await model.generateContent({
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                text: `質問: ${question}\n\nユーザーの回答: ${userAnswer}`,
+              },
+            ],
+          },
+        ],
+      });
+
+      clearTimeout(timeoutId);
+
+      const text = result.response.text();
+      const parsed = JSON.parse(text);
+      const validated = EvaluationResultSchema.parse(parsed);
+
+      return validated;
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      console.error(
+        `Evaluation attempt ${attempt + 1}/${MAX_RETRIES} failed:`,
+        lastError.message
+      );
+
+      if (attempt < MAX_RETRIES - 1) {
+        const delay = RETRY_BASE_DELAY * Math.pow(2, attempt);
+        await sleep(delay);
+      }
+    }
+  }
+
+  throw new Error(
+    `AI評価に${MAX_RETRIES}回失敗しました: ${lastError?.message}`
+  );
 }
 
 export function calculateSkillLevel(totalScore: number): string {
@@ -52,10 +105,3 @@ export function calculateSkillLevel(totalScore: number): string {
   if (totalScore >= 50) return "intermediate";
   return "beginner";
 }
-
-export const SKILL_LEVEL_LABELS: Record<string, string> = {
-  expert: "エキスパート",
-  advanced: "上級",
-  intermediate: "中級",
-  beginner: "初級",
-};

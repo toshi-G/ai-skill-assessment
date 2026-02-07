@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { prisma } from "@/lib/prisma";
 
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
@@ -27,6 +28,22 @@ export async function GET(request: NextRequest) {
     );
 
     await supabase.auth.exchangeCodeForSession(code);
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      await prisma.profile.upsert({
+        where: { id: user.id },
+        create: {
+          id: user.id,
+          email: user.email ?? "",
+          displayName: user.user_metadata?.full_name ?? null,
+          avatarUrl: user.user_metadata?.avatar_url ?? null,
+        },
+        update: {
+          email: user.email ?? "",
+        },
+      });
+    }
   }
 
   return NextResponse.redirect(new URL("/dashboard", request.url));
